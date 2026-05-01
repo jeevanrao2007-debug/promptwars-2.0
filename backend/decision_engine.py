@@ -5,7 +5,8 @@ def determine_stage(user_profile: Any) -> dict[str, Any]:
     """Evaluate voter readiness and determine the election stage.
 
     Args:
-        user_profile (Any): User profile containing age, registration, and verification status.
+        user_profile (Any): User profile containing age, registration, and
+            verification status.
 
     Returns:
         dict[str, Any]: Stage classification, readiness score, and checklist.

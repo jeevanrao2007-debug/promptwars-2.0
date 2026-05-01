@@ -1,7 +1,12 @@
+import logging
 import os
 from datetime import datetime, timezone
 from threading import Lock
 from typing import Any
+
+from services.firestore_adapter import FirestoreAdapter
+
+logger = logging.getLogger("matdata-sahayak")
 
 # Firestore structure:
 # sessions/{session_id}
@@ -52,7 +57,10 @@ def _get_firestore_client() -> Any | None:
             if not firebase_admin._apps:
                 if credential_path:
                     if not os.path.isfile(credential_path):
-                        _init_error = f"{FIREBASE_CREDENTIALS_ENV} does not point to a readable file."
+                        _init_error = (
+                            f"{FIREBASE_CREDENTIALS_ENV} does not point to a "
+                            "readable file."
+                        )
                         return None
 
                     app_credentials = credentials.Certificate(credential_path)
@@ -65,6 +73,12 @@ def _get_firestore_client() -> Any | None:
             return _db_client
         except Exception as exc:
             _init_error = f"Firestore initialization failed: {exc.__class__.__name__}"
+            logger.error(
+                {
+                    "event": "firebase_client_init_failure",
+                    "error": str(exc)[:200],
+                }
+            )
             return None
 
 
@@ -153,7 +167,7 @@ def _to_iso_timestamp(value: Any) -> str | None:
     """
     if hasattr(value, "isoformat"):
         try:
-            return value.isoformat()
+            return str(value.isoformat())
         except Exception:
             return None
     return None
@@ -189,20 +203,8 @@ def create_session(data: Any) -> str | None:
         str | None: The created session ID or None.
     """
     db = _get_firestore_client()
-    if db is None:
-        return None
-
-    session_payload = {
-        "user_profile": _normalize_user_profile(data),
-        "created_at": _utc_now(),
-    }
-
-    try:
-        document_ref = db.collection(SESSIONS_COLLECTION).document()
-        document_ref.set(session_payload)
-        return document_ref.id
-    except Exception:
-        return None
+    adapter = FirestoreAdapter(db)
+    return adapter.create_session(data)  # type: ignore[no-any-return]
 
 
 def log_interaction(session_id: Any, data: Any) -> str | None:
@@ -216,27 +218,8 @@ def log_interaction(session_id: Any, data: Any) -> str | None:
         str | None: The created interaction document ID or None.
     """
     db = _get_firestore_client()
-    safe_session_id = _as_string(session_id).strip()
-
-    if db is None:
-        return None
-
-    if not safe_session_id:
-        return None
-
-    interaction_payload = _normalize_interaction(data)
-
-    try:
-        document_ref = (
-            db.collection(SESSIONS_COLLECTION)
-            .document(safe_session_id)
-            .collection(INTERACTIONS_COLLECTION)
-            .document()
-        )
-        document_ref.set(interaction_payload)
-        return document_ref.id
-    except Exception:
-        return None
+    adapter = FirestoreAdapter(db)
+    return adapter.log_interaction(session_id, data)  # type: ignore[no-any-return]
 
 
 def get_session_summary(session_id: Any) -> dict[str, Any]:
@@ -257,58 +240,5 @@ def get_session_summary(session_id: Any) -> dict[str, Any]:
         return summary
 
     db = _get_firestore_client()
-    if db is None:
-        if _init_error:
-            summary["note"] = _init_error
-        return summary
-
-    try:
-        session_ref = db.collection(SESSIONS_COLLECTION).document(safe_session_id)
-        session_snapshot = session_ref.get()
-    except Exception as exc:
-        summary["source"] = "error"
-        summary["note"] = f"Session lookup failed: {exc.__class__.__name__}"
-        return summary
-
-    if not getattr(session_snapshot, "exists", False):
-        summary["source"] = "not_found"
-        summary["note"] = "Session was not found in Firebase."
-        return summary
-
-    session_payload = _as_dict(session_snapshot.to_dict())
-
-    interactions = []
-    try:
-        interaction_stream = (
-            session_ref.collection(INTERACTIONS_COLLECTION)
-            .order_by("timestamp")
-            .stream()
-        )
-    except Exception:
-        interaction_stream = session_ref.collection(INTERACTIONS_COLLECTION).stream()
-
-    for index, document in enumerate(interaction_stream):
-        # Cap interactions to keep the summary payload lightweight.
-        if index >= 25:
-            break
-        payload = _as_dict(document.to_dict())
-        interactions.append(
-            {
-                "message": _as_string(payload.get("message")),
-                "response": _as_string(payload.get("response")),
-                "stage": _as_string(payload.get("stage")),
-                "timestamp": _to_iso_timestamp(payload.get("timestamp")),
-            }
-        )
-
-    summary.update(
-        {
-            "source": "firebase",
-            "user_profile": _as_dict(session_payload.get("user_profile")),
-            "created_at": _to_iso_timestamp(session_payload.get("created_at")),
-            "interactions_count": len(interactions),
-            "interactions": interactions,
-            "note": "Session summary loaded from Firebase.",
-        }
-    )
-    return summary
+    adapter = FirestoreAdapter(db)
+    return adapter.get_session_summary(session_id)  # type: ignore[no-any-return]

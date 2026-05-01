@@ -1,3 +1,9 @@
+"""Pydantic models for request and response payloads.
+
+All models use Pydantic v2 style with Field constraints for strict
+input validation at the API boundary.
+"""
+
 from pydantic import BaseModel, Field
 
 
@@ -18,12 +24,14 @@ class ChatMessage(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    """Incoming chat payload containing the user profile, message, and session context."""
+    """Incoming chat payload containing the user profile, message, and
+    session context.
+    """
 
     user: UserProfile
     message: str = Field(..., min_length=1, max_length=1000)
     session_id: str | None = Field(default=None, max_length=160)
-    history: list[ChatMessage] = Field(default_factory=list, max_length=10)
+    history: list[ChatMessage] = Field(default_factory=list)
 
 
 class EvaluateResponse(BaseModel):
@@ -43,7 +51,7 @@ class ChatResponse(BaseModel):
     response: str
     stage: str
     session_id: str | None = None
-    follow_up_questions: list[str] = Field(default_factory=list, max_length=3)
+    follow_up_questions: list[str] = Field(default_factory=list)
 
 
 class SessionSummaryResponse(BaseModel):

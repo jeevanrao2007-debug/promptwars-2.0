@@ -14,7 +14,8 @@ def get_guidance() -> dict[str, list[str]]:
         "next_steps": [
             "Check voter status on electoralsearch.eci.gov.in.",
             "Use your EPIC number or personal details to search your record.",
-            "If details are incorrect, use the voter portal to request an update or correction.",
+            "If details are incorrect, use the voter portal to request an update "
+            "or correction.",
         ],
         "links": [
             "https://electoralsearch.eci.gov.in",
